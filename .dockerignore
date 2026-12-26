@@ -1,6 +1,7 @@
 # Secrets & local environment
 .env*
 !.env.example
+.context/
 
 # Version control
 .git

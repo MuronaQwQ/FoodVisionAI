@@ -151,6 +151,11 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
     
+    - name: Add files that must stay out of the image
+      run: |
+        echo "GEMINI_API_KEY=not-a-real-key" > .env
+        mkdir .context && echo "private notes" > .context/notes.md
+
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
     
@@ -168,3 +173,20 @@ jobs:
       run: |
         docker run --rm foodvision-ai:test python -c "import foodvision_ai; print('Import successful')"
 
+    - name: Check that private files are not in the image
+      run: |
+        docker run --rm foodvision-ai:test ls -A | tee files.txt
+        if grep -qxE '\.env|\.git|\.context' files.txt; then
+          echo "A private file is in the image, see .dockerignore"
+          exit 1
+        fi
+
+    - name: Open the service from outside the container
+      run: |
+        docker run -d --name app -e API_HOST=0.0.0.0 -e API_PORT=8080 -p 8000:8080 foodvision-ai:test
+        for attempt in $(seq 45); do
+          if curl -fsS http://localhost:8000/health; then exit 0; fi
+          sleep 2
+        done
+        docker logs app
+        exit 1
